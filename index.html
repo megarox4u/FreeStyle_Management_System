@@ -525,42 +525,91 @@ function vSet(){
   <div class="rw"><button onclick="$('#bk').value=JSON.stringify({name:S.name,shops:S.shops,items:S.items})">Export</button><button onclick="imp(this)">Import (replaces items)</button></div>`;
 }
 async function replaceCloud(d){
-  const items=(d.items||[]).map(i=>({sh:i.sh||'hw',n:i.n||'',c:i.c||'',price:+i.price||0,cost:+i.cost||0,lw:i.lw??3,u:i.u||'pc',stock:+(i.stock??0),ts:i.ts||Date.now(),_id:i.id||''}));
-  let ex=await db.collection('items').get();
-  let b=db.batch(),n=0;
-  for(const doc of ex.docs){b.delete(doc.ref);if(++n>=400){await b.commit();b=db.batch();n=0}}
-  if(n)await b.commit();
-  b=db.batch();n=0;
-  for(const it of items){
-    const ref=it._id?db.collection('items').doc(it._id):db.collection('items').doc();
-    const {_id,...rest}=it;
-    b.set(ref,{...rest,id:ref.id});
-    if(++n>=400){await b.commit();b=db.batch();n=0}
+  const raw = Array.isArray(d.items) ? d.items : [];
+  const items = [];
+  for (const i of raw) {
+    if (!i || typeof i !== 'object') continue;
+    const rawId = i.id;
+    const id = (typeof rawId === 'string' && rawId.trim() && !rawId.includes('/')) ? rawId.trim() : '';
+    items.push({
+      sh:    String(i.sh || 'hw'),
+      n:     String(i.n || i.name || ''),
+      c:     String(i.c || i.category || ''),
+      price: +i.price || 0,
+      cost:  +i.cost || 0,
+      lw:    (i.lw == null) ? 3 : +i.lw,
+      u:     String(i.u || 'pc'),
+      stock: +(i.stock ?? i.s0 ?? 0),
+      ts:    +i.ts || Date.now(),
+      _id:   id
+    });
   }
-  if(n)await b.commit();
-  const shops=d.shops&&d.shops.length?d.shops:defaultShops();
-  await db.collection('meta').doc('settings').set({name:d.name||'FreeStyle Solutions',shops,sts:Date.now()},{merge:true});
-  S.shops=shops;if(d.name)S.name=d.name;norm();draw();
+  if (!items.length) { alert('No usable items found in the file.'); return; }
+
+  const rawShops = Array.isArray(d.shops) && d.shops.length ? d.shops : defaultShops();
+  const shops = rawShops.map(h => ({
+    id:    String(h.id || 'hw'),
+    n:     String(h.n || 'Shop'),
+    addr:  String(h.addr || ''),
+    tel:   String(h.tel || ''),
+    momo:  String(h.momo || ''),
+    staff: String(h.staff || '')
+  }));
+
+  // Delete existing items in batches of 400
+  const ex = await db.collection('items').get();
+  let b = db.batch(), k = 0;
+  for (const doc of ex.docs) {
+    b.delete(doc.ref);
+    if (++k >= 400) { await b.commit(); b = db.batch(); k = 0; }
+  }
+  if (k) await b.commit();
+
+  // Write new items in batches of 400
+  b = db.batch(); k = 0;
+  for (const it of items) {
+    const ref = it._id
+      ? db.collection('items').doc(it._id)
+      : db.collection('items').doc();
+    const { _id, ...rest } = it;
+    b.set(ref, { ...rest, id: ref.id });
+    if (++k >= 400) { await b.commit(); b = db.batch(); k = 0; }
+  }
+  if (k) await b.commit();
+
+  await db.collection('meta').doc('settings').set({
+    name: d.name || 'FreeStyle Solutions',
+    shops,
+    sts: Date.now()
+  }, { merge: true });
+
+  S.shops = shops;
+  if (d.name) S.name = d.name;
+  norm();
+  draw();
+  alert('Done. ' + items.length + ' items uploaded.');
 }
+
 async function impf(el){
-  const x=$('#ist');
-  if(x)x.textContent='Reading…';
-  try{
-    const txt=await el.files[0].text();
+  const x = $('#ist');
+  if (x) x.textContent = 'Reading…';
+  try {
+    const txt = await el.files[0].text();
     let d;
-    try{d=JSON.parse(txt)}catch(e){if(x)x.textContent='That file is not valid JSON';return}
-    if(!d||typeof d!=='object'){if(x)x.textContent='File has no data';return}
-    if(!Array.isArray(d.items)){if(x)x.textContent='File has no "items" list (expected { "items": [...] })';return}
-    if(!confirm('Replace cloud items and settings with this file?\n\n'+d.items.length+' items will be uploaded.'))return;
-    if(x)x.textContent='Uploading '+d.items.length+' items…';
+    try { d = JSON.parse(txt); } catch (e) { if (x) x.textContent = 'That file is not valid JSON'; return; }
+    if (!d || typeof d !== 'object') { if (x) x.textContent = 'File has no data'; return; }
+    if (!Array.isArray(d.items)) { if (x) x.textContent = 'File has no "items" list'; return; }
+    if (!confirm('Replace cloud items and settings with this file?\n\n' + d.items.length + ' items will be uploaded.')) return;
+    if (x) x.textContent = 'Uploading ' + d.items.length + ' items…';
     await replaceCloud(d);
-    if(x)x.textContent='Done. '+d.items.length+' items uploaded.';
-    alert('Done. Data uploaded.');
-  }catch(e){
-    const msg=e&&(e.message||e.code)?(e.message||e.code):String(e);
-    if(x)x.textContent='Upload failed: '+msg;
-    console.error('Import error:',e);
-  }finally{el.value=''}
+    if (x) x.textContent = 'Done. ' + d.items.length + ' items uploaded.';
+  } catch (e) {
+    const msg = (e && (e.message || e.code)) ? (e.message || e.code) : String(e);
+    if (x) x.textContent = 'Upload failed: ' + msg;
+    console.error('Import error:', e);
+  } finally {
+    el.value = '';
+  }
 }
 
 if ('serviceWorker' in navigator) {
