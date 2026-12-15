@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FreeStyle Solutions – Shop Manager</title>
-<meta name="claude:search" content="Shop point-of-sale and inventory manager for the FreeStyle Solutions hardware shop.">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<meta name="claude:search" content="Shop point-of-sale and inventory manager for the FreeStyle Solutions hardware shop. Search items, make sales, send receipts on WhatsApp, restock, and see daily sales, profit and low stock. Works offline in the browser, like a simple Loyverse.">
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--tx:#1c1c1a;--mut:#6b6a63;--ac:#c2410c;--bd:#e3e1d8;--ok:#15803d;--bad:#b91c1c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171716;--card:#232321;--tx:#efeee8;--mut:#9b9a92;--ac:#fb923c;--bd:#37362f;--ok:#4ade80;--bad:#f87171;color-scheme:dark}}
@@ -33,588 +34,144 @@ label{display:block;font-size:13px;color:var(--mut)}
 .mb{background:var(--bg);border-radius:12px;padding:14px;max-width:520px;margin:0 auto}
 pre{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--card);border:1px dashed var(--bd);padding:10px;border-radius:8px}
 h3{margin:14px 0 6px}
-#login{padding:12px}
 @media print{body>*:not(#md){display:none!important}body::before{display:none}#md.on{position:static;background:none;padding:0;overflow:visible}.mb{background:none;padding:0;max-width:72mm;margin:0}.mb .rw{display:none}pre{border:0;color:#000;background:#fff;font-size:12px}@page{margin:2mm}}
-</style>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-</head><body>
-
-<div id="login">
-  <div class="mb card" style="max-width:420px;margin:30px auto">
-    <h3>FreeStyle Solutions</h3>
-    <p id="lgmsg" class="mut">Sign in to continue.</p>
-    <label>Email or username<input id="lg_id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
-    <label>Password<input id="lg_p" type="password" autocomplete="current-password"></label>
-    <div class="rw">
-      <button class="pri" onclick="doLogin()">Sign in</button>
-      <button onclick="doSignup()">Create account</button>
-      <button onclick="doForgot()">Forgot password</button>
-    </div>
-    <small id="lgerr" class="bad"></small>
-    <p class="mut" style="font-size:12px;margin-top:10px">Owner: use your email (or your username). Attendants: use the username the owner gave you.</p>
-  </div>
-</div>
-
-<div id="app" style="display:none">
-<header>FreeStyle <span>Solutions</span><div style="float:right"><button id="lkb" style="display:none" onclick="lk=true;go('sell')">🔒 Lock</button><button onclick="chgPw()">Password</button><button onclick="doOut()">Sign out</button></div><small id="sy" class="mut" style="display:block;font-weight:400"></small></header>
+</style></head><body>
+<header>FreeStyle <span>Solutions</span><div style="float:right"><button onclick="auth.signOut()">Sign out</button></div><small id="sy" class="mut" style="display:block;font-weight:400"></small></header>
 <div style="padding:0 12px"><select id="shs" onchange="setSh(this.value)" style="font-weight:700"></select></div>
-<main id="v"></main><nav id="nav"></nav>
-</div>
-<div id="md"></div>
-
+<main id="v"></main><nav id="nav"></nav><div id="md"></div>
 <script>
-/* ===================== EDIT THESE TWO BLOCKS ===================== */
-const OWNER_EMAIL='megarox4u@gmail.com';   /* lowercase; must match the rules */
-
-const firebaseConfig={
-  apiKey:            "AIzaSyCd4eWtias_M-Qy9SxFXRpEFyXAehXVFvI",
-  authDomain:        "freestyle-management-system.firebaseapp.com",
-  projectId:         "freestyle-management-system",
-  storageBucket:     "freestyle-management-system.firebasestorage.app",
-  messagingSenderId: "411035133463",
-  appId:             "1:411035133463:web:44135b75e1287642491e52"
-};
-/* ================================================================= */
-const USER_DOMAIN='fs-shop.local';
-firebase.initializeApp(firebaseConfig);
-const auth=firebase.auth();
-const db=firebase.firestore();
-const FV=firebase.firestore.FieldValue;
-db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
-
+const FBC={apiKey:"AIzaSyCd4eWtias_M-Qy9SxFXRpEFyXAehXVFvI",authDomain:"freestyle-management-system.firebaseapp.com",projectId:"freestyle-management-system",appId:"1:411035133463:web:44135b75e1287642491e52"};
 const $=s=>document.querySelector(s),m=x=>(+x||0).toFixed(2),lw=i=>i.lw??3,ls=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const defaultShops=()=>{const d=(id,n)=>({id,n,addr:'',tel:'',momo:'',staff:''});return[d('hw','FreeStyle Hardware'),d('ph','FreeStyle Phones & Accessories'),d('el','FreeStyle Electricals & Electronics')]};
-
-let S={name:'FreeStyle Solutions',shops:[],items:[],pin:'',sts:0};
-let ROLE=null,ME=null,STAFF=[],OWNERS=[],unsubs=[],startedFor=null,sDirty=0,pinInit=false,MY_USERNAME='';
-let lk=false,tab='sell',cart=[],disc=0,pay='Cash',ph='',flt='',fq='',rp='today',mn='',att=ls('fs_att'),SH=ls('fs_shop')||'hw',rsc='one';
-let RSALES=[],rloading=false,rerr='',repReq=0;
-let lastSync=0;
-
-function updateSyncUI(){
-  const el=$('#sy');if(!el)return;
-  if(!navigator.onLine){el.textContent='Offline — changes will sync when back online';return}
-  if(lastSync){el.textContent='Last synced '+new Date(lastSync).toLocaleTimeString('en-GB',{timeStyle:'short'});return}
-  el.textContent='Connecting…';
-}
-function setStatus(t){const e=$('#sy');if(e)e.textContent=t}
-db.onSnapshotsInSync(()=>{
-  db.waitForPendingWrites().then(()=>{
-    if(navigator.onLine){lastSync=Date.now();updateSyncUI()}
-  }).catch(()=>{});
-});
-window.addEventListener('online',()=>updateSyncUI());
-window.addEventListener('offline',()=>updateSyncUI());
-
-function dv(){let d;try{d=JSON.parse(localStorage.getItem('fs_dev'))}catch(e){}if(!d){d={n:'D'+Math.random().toString(36).slice(2,5).toUpperCase(),id:Math.random().toString(36).slice(2,6).toUpperCase(),c:0}}if(!d.id){d.id=Math.random().toString(36).slice(2,6).toUpperCase()}try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}return d}
-function sdn(v){const d=dv();d.n=v.replace(/[^A-Za-z0-9]/g,'').slice(0,6)||d.n;try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}}
-function nid(){const d=dv();d.c=(d.c||0)+1;try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}return d.id+'-'+String(d.c).padStart(4,'0')}
-function norm(){
-  if(!S.shops||!S.shops.length)S.shops=defaultShops();
-  S.shops.forEach(h=>{h.n=h.n||'Shop';h.addr=h.addr||'';h.tel=h.tel||'';h.momo=h.momo||'';h.staff=h.staff||''});
-  S.items.forEach(i=>{i.sh=i.sh||'hw';i.stock=+(i.stock||0);i.u=i.u||'pc';i.lw=i.lw??3});
-  if(!S.shops.some(x=>x.id==SH))SH=S.shops[0].id;
-}
-const shop=()=>S.shops.find(x=>x.id==SH)||S.shops[0],IT=()=>S.items.filter(i=>i.sh==SH),mos=()=>(shop().momo||'').split(',').map(x=>x.trim()).filter(Boolean),item=id=>S.items.find(x=>x.id==id),un=i=>i.u||'pc',ul=(i,x)=>un(i)=='pc'?x:x+' '+un(i),st=i=>un(i)=='pc'?1:.5;
-const fl=i=>i.price<=0?'no price':(i.cost>i.price?'cost > price':'');
-const hdr=()=>[shop().n,shop().addr||'(location not set)',shop().tel?'Tel: '+shop().tel:'(contact numbers not set)',mos().length?'MoMo: '+mos().join(' / '):'(MoMo number not set)'].join('\n');
-
-/* ---------------- auth ---------------- */
-const toEmail=u=>u.toLowerCase()+'@'+USER_DOMAIN;
-const isEmail=s=>s.includes('@');
-const unameOk=u=>/^[a-z0-9._-]{3,20}$/.test(u);
-function cacheRole(e,r){try{localStorage.setItem('fs_role',JSON.stringify({email:e,role:r}))}catch(x){}}
-function getCachedRole(){try{return JSON.parse(localStorage.getItem('fs_role'))}catch(e){return null}}
-function showLogin(msg,bad){$('#app').style.display='none';$('#login').style.display='';$('#lgmsg').textContent=msg||'Sign in to continue.';$('#lgmsg').className=bad?'bad':'mut';$('#lgerr').textContent=''}
-function doOut(){auth.signOut()}
-
-async function isOwnerEmail(em){
-  em=(em||'').toLowerCase();
-  if(!em)return false;
-  if(em===OWNER_EMAIL)return true;
-  try{const d=await db.collection('owners').doc(em).get();return d.exists}catch(e){return false}
-}
-
-async function resolveId(v){
-  v=v.trim().toLowerCase();
-  if(!v)return null;
-  if(isEmail(v))return v;
-  try{const d=await db.collection('usernames').doc(v).get();return d.exists?(d.data().email||null):null}catch(e){return null}
-}
-
-async function doLogin(){
-  const v=$('#lg_id').value.trim(),p=$('#lg_p').value;
-  $('#lgerr').textContent='';
-  if(!v||!p){$('#lgerr').textContent='Enter your details';return}
-  try{
-    const email=await resolveId(v);
-    if(!email){$('#lgerr').textContent=isEmail(v)?'Invalid email':'Username not found';return}
-    await auth.signInWithEmailAndPassword(email,p);
-  }catch(err){
-    const bad=['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-email'];
-    $('#lgerr').textContent=bad.includes(err.code)?'Wrong details':err.message;
-  }
-}
-
-async function doSignup(){
-  const v=$('#lg_id').value.trim(),p=$('#lg_p').value;
-  $('#lgerr').textContent='';
-  if(!v||p.length<6){$('#lgerr').textContent='Enter a name and a password of at least 6 characters';return}
-  if(isEmail(v)){
-    try{await auth.createUserWithEmailAndPassword(v.toLowerCase(),p)}
-    catch(err){$('#lgerr').textContent=err.message}
-    return;
-  }
-  const u=v.toLowerCase();
-  if(!unameOk(u)){$('#lgerr').textContent='Username: 3–20 characters (letters, numbers, dot, dash, underscore)';return}
-  try{
-    const ref=db.collection('usernames').doc(u);
-    const d=await ref.get();
-    const email=(d.exists&&d.data().email)?d.data().email:toEmail(u);
-    await auth.createUserWithEmailAndPassword(email,p);
-    if(!d.exists){
-      const b=db.batch();
-      b.set(ref,{email,username:u,name:'',role:'pending',active:false,added:Date.now()});
-      b.set(db.collection('staff').doc(email),{email,username:u,name:'',role:'pending',active:false,added:Date.now()});
-      await b.commit();
-    }
-  }catch(err){
-    if(err.code=='auth/email-already-in-use')$('#lgerr').textContent='That username already has an account. Tap Sign in instead.';
-    else $('#lgerr').textContent=err.message;
-  }
-}
-
-async function doForgot(){
-  const v=$('#lg_id').value.trim();
-  $('#lgerr').textContent='';
-  if(!v){$('#lgerr').textContent='Type your email or username first';return}
-  let email=v.toLowerCase();
-  if(!isEmail(v)){
-    try{
-      const d=await db.collection('usernames').doc(email).get();
-      if(!d.exists){$('#lgerr').textContent='Username not found';return}
-      email=d.data().email||'';
-      if(!email){$('#lgerr').textContent='Username has no email on file';return}
-    }catch(e){$('#lgerr').textContent='Lookup failed: '+e.message;return}
-  }
-  if(email.endsWith('@'+USER_DOMAIN)){
-    $('#lgerr').textContent='Attendant usernames cannot reset by email. Ask the owner to remove and re-add your username.';
-    return;
-  }
-  try{
-    await auth.sendPasswordResetEmail(email);
-    $('#lgerr').textContent='Reset email sent to '+email;
-  }catch(e){$('#lgerr').textContent=e.message}
-}
-
-async function chgPw(){
-  const cur=prompt('Current password');if(cur===null)return;
-  const nw=prompt('New password (6+ characters)');if(!nw||nw.length<6){alert('Password must be at least 6 characters');return}
-  try{
-    const c=firebase.auth.EmailAuthProvider.credential(ME.email,cur);
-    await ME.reauthenticateWithCredential(c);
-    await ME.updatePassword(nw);
-    alert('Password changed');
-  }catch(e){alert(e.message)}
-}
-
-auth.onAuthStateChanged(async u=>{
-  unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];startedFor=null;pinInit=false;ME=u;
-  if(!u){ROLE=null;$('#app').style.display='none';showLogin('Sign in to continue.');return}
-  const em=(u.email||'').toLowerCase();
-  $('#login').style.display='none';
-  if(await isOwnerEmail(em)){
-    ROLE='owner';cacheRole(em,'owner');startApp();return;
-  }
-  const c=getCachedRole();
-  const un=db.collection('staff').doc(em).onSnapshot(d=>{
-    if(d.exists&&d.data().active&&d.data().role=='attendant'){
-      const x=d.data();
-      if(x.name){att=x.name;try{localStorage.setItem('fs_name',att)}catch(e){}}
-      else if(x.username){att=x.username;try{localStorage.setItem('fs_name',att)}catch(e){}}
-      ROLE='attendant';cacheRole(em,'attendant');
-      if(startedFor!==u.uid)startApp();else nav();
-    }else{
-      if(startedFor){auth.signOut()}
-      else if(!(c&&c.email===em&&c.role==='attendant'))showLogin('This account is waiting for the owner to approve it.',true);
-    }
-  },err=>{if(!startedFor&&!(c&&c.email===em&&c.role==='attendant'))showLogin('Could not check access: '+err.message,true)});
-  unsubs.push(un);
-  if(c&&c.email===em&&c.role==='attendant'){ROLE='attendant';startApp()}
-});
-
-async function loadMyUsername(){
-  try{
-    const em=(ME.email||'').toLowerCase();
-    const q=await db.collection('usernames').where('email','==',em).limit(1).get();
-    MY_USERNAME=q.empty?'':q.docs[0].id;
-    if(tab=='set')draw();
-  }catch(e){}
-}
-
-function startApp(){
-  if(!ME||startedFor===ME.uid)return;startedFor=ME.uid;
-  $('#login').style.display='none';$('#app').style.display='';
-  if(ROLE!=='owner'){disc=0;pay='Cash';cart=[];lk=false;att=ls('fs_name')||ls('fs_att')||(ME.email||'')}
-  else{loadMyUsername()}
-  norm();nav();draw();
-  updateSyncUI();
-  unsubs.push(db.collection('meta').doc('settings').onSnapshot(d=>{
-    if(d.exists){const x=d.data();if(Date.now()-sDirty>1500){if(x.name)S.name=x.name;if(x.shops&&x.shops.length)S.shops=x.shops;}}
-    else if(ROLE==='owner'){db.collection('meta').doc('settings').set({name:S.name,shops:defaultShops(),sts:Date.now()}).catch(()=>{})}
-    norm();nav();
-    if(tab=='sell'){if($('#cart'))cartDraw()}
-    else if(tab=='items'){if($('#lst'))listDraw()}
-    else if(tab!='set'&&tab!='rep')draw();
-  },err=>setStatus('Settings error: '+err.message)));
-  unsubs.push(db.collection('items').onSnapshot(q=>{
-    S.items=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,stock:+(x.stock||0)}});
-    norm();
-    if(tab=='sell'){if($('#cart'))cartDraw();if($('#sq'))resDraw()}
-    else if(tab=='items'){if($('#lst'))listDraw()}
-  },err=>setStatus('Data error: '+err.message)));
-  if(ROLE==='owner'){
-    unsubs.push(db.collection('meta').doc('private').onSnapshot(d=>{
-      if(d.exists){const x=d.data();if(Date.now()-sDirty>1500){S.pin=x.pin||'';S.sts=x.sts||0}}
-      else db.collection('meta').doc('private').set({pin:'',sts:Date.now()},{merge:true}).catch(()=>{});
-      if(!pinInit){pinInit=true;lk=!!S.pin;nav();if(tab=='sell'&&$('#cart'))cartDraw()}
-    },()=>{}));
-    unsubs.push(db.collection('staff').onSnapshot(q=>{STAFF=q.docs.map(d=>d.data());if(tab=='set')draw()},()=>{}));
-    unsubs.push(db.collection('owners').onSnapshot(q=>{OWNERS=q.docs.map(d=>d.data());if(tab=='set')draw()},()=>{}));
-    const em=(ME.email||'').toLowerCase();
-    if(em!==OWNER_EMAIL){
-      unsubs.push(db.collection('owners').doc(em).onSnapshot(d=>{
-        if(!d.exists){auth.signOut();showLogin('Your owner access was removed.',true)}
-      },()=>{}));
-    }
-    setTimeout(migrateLocal,1500);
-  }
-}
-
-/* ---------------- navigation ---------------- */
-const ALLT=[['sell','Sell'],['items','Items'],['rs','Restock'],['rep','Report'],['set','Setup']];
-const tabs=()=>ROLE==='owner'?ALLT:ALLT.filter(t=>t[0]=='sell'||t[0]=='items');
-function shNav(){if(!S.shops.length)return;const e=$('#shs');if(!e)return;e.innerHTML=S.shops.map(h=>`<option value="${h.id}" ${h.id==SH?'selected':''}>${esc(h.n)}</option>`).join('');e.disabled=(ROLE==='owner'&&lk)}
-function setSh(v){SH=v;try{localStorage.setItem('fs_shop',v)}catch(e){}cart=[];nav();draw()}
-function nav(){shNav();const b=$('#lkb');if(b)b.style.display=(ROLE==='owner'&&S.pin&&!lk)?'':'none';if(!tabs().some(t=>t[0]==tab))tab='sell';$('#nav').innerHTML=tabs().map(t=>`<button class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}
-function go(t){
-  if(!tabs().some(x=>x[0]==t))t='sell';tab=t;nav();
-  if(ROLE==='owner'&&lk&&t!='sell'){$('#v').innerHTML='<div class="card"><b>Owner PIN</b><input id="pn" type="password" inputmode="numeric" autocomplete="off"><button class="pri" onclick="unl()">Unlock</button><div id="pe" class="bad"></div></div>';return}
-  if(t=='rep'){loadReport();return}
-  draw();
-}
-function draw(){const f={sell:vSell,items:vItems,rs:vRs,rep:vRep,set:vSet}[tab]||vSell;$('#v').innerHTML=f();if(tab=='sell')cartDraw();if(tab=='items')listDraw()}
-function closeM(){$('#md').className='';$('#md').innerHTML=''}
-function modal(h){$('#md').innerHTML=`<div class="mb">${h}</div>`;$('#md').className='on'}
+const K='fs_pos_v1';let S=null;
+try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!S||!S.items)S={items:[],sales:[]};
+norm();
+let FH=null,tm=0,fmsg='',lk=!!S.pin,pend=false,TK=null,tc=null,sto=0,gp='';
+function idb(f){return new Promise(r=>{try{const q=indexedDB.open('fsdb',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>{const t=q.result.transaction('h','readwrite'),x=f(t.objectStore('h'));t.oncomplete=()=>r(x.result);t.onerror=()=>r()};q.onerror=()=>r()}catch(e){r()}})}
+function save(ns){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}if(FH){clearTimeout(tm);tm=setTimeout(wf,400)}if(TK&&!ns){clearTimeout(sto);sto=setTimeout(sync,3000)}}
+async function wf(){try{const w=await FH.createWritable();await w.write(JSON.stringify(S));await w.close();fmsg='Saved to file at '+new Date().toLocaleTimeString('en-GB')}catch(e){fmsg='File save failed. Reconnect in Setup.'}const e=$('#fst');if(e)e.textContent=fmsg}
+const FT={types:[{accept:{'application/json':['.json']}}]};
+async function pickF(o){try{if(o){FH=(await showOpenFilePicker(FT))[0];S=JSON.parse(await(await FH.getFile()).text());norm();lk=!!S.pin}else FH=await showSaveFilePicker({suggestedName:'freestyle-data.json',...FT});await idb(s=>s.put(FH,'fh'));save();nav();draw()}catch(e){fmsg='File not connected (use Chrome or Edge on a PC)';const x=$('#fst');if(x)x.textContent=fmsg}}
+async function recon(){try{const h=await idb(s=>s.get('fh'));if(h&&await h.requestPermission({mode:'readwrite'})=='granted'){FH=h;S=JSON.parse(await(await h.getFile()).text());norm();lk=!!S.pin;pend=false;nav();draw()}}catch(e){}}
 async function hp(p){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fs'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return'p'+p}}
 async function unl(){if(await hp($('#pn').value)==S.pin){lk=false;nav();draw()}else $('#pe').textContent='Wrong PIN'}
-
-/* ---------------- sell ---------------- */
-function vSell(){return `${IT().length?'':'<div class="card">No items yet. The owner needs to add items or load the start data.</div>'}<input id="sq" oninput="resDraw()" placeholder="Search item to sell…" autocomplete="off"><div id="res"></div><div id="cart"></div>`}
+async function setp(){const v=$('#np').value;if(v.length<4)return;S.pin=await hp(v);S.sts=Date.now();save();nav();draw()}
+function clp(){S.pin='';S.sts=Date.now();lk=false;save();nav();draw()}
+function cfg(k,v){shop()[k]=v;db.doc('shops/'+shop().id).set({[k]:v},{merge:true});shNav();const p=$('#pv');if(p)p.textContent=hdr()}
+const hdr=()=>[shop().n,shop().addr||'(location not set)',shop().tel?'Tel: '+shop().tel:'(contact numbers not set)',mos().length?'MoMo: '+mos().join(' / '):'(MoMo number not set)'].join('\n');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function dv(){let d;try{d=JSON.parse(localStorage.getItem('fs_dev'))}catch(e){}if(!d){d={n:'D'+Math.random().toString(36).slice(2,5).toUpperCase(),c:0};try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}}return d}
+function sdn(v){const d=dv();d.n=v.replace(/[^A-Za-z0-9]/g,'').slice(0,6)||d.n;try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}}
+function nid(){const d=dv(),c=Math.max(d.c,...S.sales.filter(s=>s.id.startsWith(d.n+'-')).map(s=>+s.id.split('-')[1]||0))+1;d.c=c;try{localStorage.setItem('fs_dev',JSON.stringify(d))}catch(e){}return d.n+'-'+String(c).padStart(4,'0')}
+function calc(){}
+function norm(){S.name=S.name||'FreeStyle Solutions';['addr','tel','momo'].forEach(k=>S[k]=S[k]||'');['sales','rs','adj','del'].forEach(k=>S[k]=S[k]||[]);if(!S.shops||!S.shops.length){const d=(id,n)=>({id,n,addr:'',tel:'',momo:'',staff:''});S.shops=[d('hw','FreeStyle Hardware'),d('ph','FreeStyle Phones & Accessories'),d('el','FreeStyle Electricals & Electronics')];Object.assign(S.shops[0],{addr:S.addr,tel:S.tel,momo:S.momo,staff:S.staff||''})}S.items.forEach(i=>i.sh=i.sh||'hw');S.sales.forEach(s=>s.sh=s.sh||'hw');const sold={};S.sales.forEach(s=>{s.id=String(s.id);s.lines.forEach(l=>sold[l.id]=(sold[l.id]||0)+l.q)});S.items.forEach(i=>{if(i.s0==null)i.s0=+((i.stock||0)+(sold[i.id]||0)).toFixed(2)});calc()}
+function merge(a,b){const U=(x,y)=>[...new Map([...(y||[]),...(x||[])].map(e=>[e.id,e])).values()],im=new Map();(b.items||[]).forEach(i=>im.set(i.id,i));(a.items||[]).forEach(i=>{const o=im.get(i.id);if(!o||(i.ts||0)>=(o.ts||0))im.set(i.id,i)});const del=[...new Set([...(a.del||[]),...(b.del||[])])],c=(b.sts||0)>(a.sts||0)?b:a;return{...c,items:[...im.values()].filter(i=>!del.includes(i.id)),sales:U(a.sales,b.sales).sort((x,y)=>x.t-y.t),rs:U(a.rs,b.rs),adj:U(a.adj,b.adj),del}}
+const GD='https://www.googleapis.com/drive/v3',GU='https://www.googleapis.com/upload/drive/v3',sig=()=>[S.sales.length,S.rs.length,S.adj.length,S.items.length,S.sts,S.items.reduce((a,i)=>a+(i.ts||0),0)].join('|');
+function gs(x){const a=$('#gst'),b=$('#sy');if(a)a.textContent=x;if(b)b.textContent=x}
+function gConnect(){const id=ls('fs_cid');if(!id){gs('Paste your Client ID in Setup first');go('set');return}if(!window.google){gs('Google sign-in not loaded. Check internet.');return}
+tc=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r.access_token){TK=r.access_token;sync()}else gs('Sign-in failed')}});tc.requestAccessToken({prompt:gp});gp=''}
+function gGo(){TK?sync():gConnect()}
+function gSwitch(){try{localStorage.removeItem('fs_fid')}catch(e){}TK=null;gp='select_account';gConnect()}
+async function sync(){if(!TK)return;gs('Syncing…');try{const H={Authorization:'Bearer '+TK},s0=sig();let id=ls('fs_fid');
+for(let k=0;k<2;k++){
+if(!id){const r=await(await fetch(GD+'/files?fields=files(id)&q='+encodeURIComponent("name='freestyle-shop-data.json' and trashed=false"),{headers:H})).json();id=(r.files&&r.files[0]&&r.files[0].id)||'';if(id)try{localStorage.setItem('fs_fid',id)}catch(e){}}
+if(!id)break;
+const r=await fetch(GD+'/files/'+id+'?alt=media',{headers:H});
+if((r.status==404||r.status==403)&&k==0){id='';try{localStorage.removeItem('fs_fid')}catch(e){}continue}
+if(!r.ok)throw r.status;
+const hp0=!!S.pin;S=merge(S,await r.json());norm();if(!hp0&&S.pin)lk=true;break}
+const body=JSON.stringify(S);
+if(id){const r=await fetch(GU+'/files/'+id+'?uploadType=media',{method:'PATCH',headers:{...H,'Content-Type':'application/json'},body});if(!r.ok)throw r.status}
+else{const b='fsb',mp=`--${b}\r\nContent-Type: application/json\r\n\r\n{"name":"freestyle-shop-data.json"}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`,r=await(await fetch(GU+'/files?uploadType=multipart&fields=id',{method:'POST',headers:{...H,'Content-Type':'multipart/related; boundary='+b},body:mp})).json();try{localStorage.setItem('fs_fid',r.id)}catch(e){}}
+save(1);if(lk&&tab!='sell')tab='sell';nav();if(sig()!=s0&&!$('#md').className){if(tab=='sell')cartDraw();else draw()}gs('☁ Synced '+new Date().toLocaleTimeString('en-GB',{timeStyle:'short'}))}catch(e){TK=null;gs('Sync failed. Tap ☁ Sync to reconnect.')}}
+setInterval(()=>{if(TK)sync()},60000);
+async function impf(el){const say=x=>{const q=$('#ist');if(q)q.textContent=x};try{const f=el.files&&el.files[0];if(!f){say('No file chosen');return}const d=JSON.parse(await f.text());if(!d.items)throw new Error('No items in file');let b=db.batch(),n=0;for(const i of d.items){const{id,s0,...r}=i;b.set(db.doc('items/'+id),{...r,sh:r.sh||'hw'});if(++n%400==0){await b.commit();b=db.batch()}}await b.commit();say('Uploaded '+n+' items. Load once only.')}catch(e){say('Failed: '+(e&&e.message||e))}}
+save();
+let tab='sell',cart=[],disc=0,pay='Cash',ph='',flt='',fq='',rp='today',mn='',att=ls('fs_att'),SH=ls('fs_shop')||'hw',rsc='one';
+const T=[['sell','Sell'],['items','Items'],['rs','Restock'],['rep','Report'],['set','Setup']];
+const shop=()=>S.shops.find(x=>x.id==SH)||S.shops[0]||{n:'…',addr:'',tel:'',momo:'',staff:''},IT=()=>S.items.filter(i=>i.sh==SH),mos=()=>(shop().momo||'').split(',').map(x=>x.trim()).filter(Boolean),item=id=>S.items.find(x=>x.id==id),un=i=>i.u||'pc',ul=(i,x)=>un(i)=='pc'?x:x+' '+un(i),st=i=>un(i)=='pc'?1:.5,BN='<div class="card"><small>Your data file is saved on this PC.</small><button class="pri" onclick="recon()">Reconnect data file</button></div>';
+const fl=i=>i.price<=0?'no price':(i.cost>i.price?'cost > price':(i.q?'no qty':''));
+function shNav(){if(!S.shops.length)return;if(!S.shops.some(x=>x.id==SH))SH=S.shops[0].id;const e=$('#shs');if(!e)return;e.innerHTML=S.shops.map(h=>`<option value="${h.id}" ${h.id==SH?'selected':''}>${esc(h.n)}</option>`).join('');e.disabled=lk}
+function setSh(v){SH=v;try{localStorage.setItem('fs_shop',v)}catch(e){}cart=[];nav();draw()}
+function nav(){shNav();$('#nav').innerHTML=(lk?T.slice(0,1):T).map(t=>`<button class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}
+function go(t){tab=t;nav();if(lk&&t!='sell'){$('#v').innerHTML='<div class="card"><b>Owner PIN</b><input id="pn" type="password" inputmode="numeric" autocomplete="off"><button class="pri" onclick="unl()">Unlock</button><div id="pe" class="bad"></div></div>';return}draw()}
+function draw(){$('#v').innerHTML=(pend&&!FH?BN:'')+({sell:vSell,items:vItems,rs:vRs,rep:vRep,set:vSet})[tab]();if(tab=='sell')cartDraw();if(tab=='items')listDraw()}
 function find(q,n){const w=q.toLowerCase().split(/\s+/).filter(Boolean);return IT().filter(i=>{const s=(i.n+' '+i.c).toLowerCase();return w.every(x=>s.includes(x))}).slice(0,n)}
-function row(i,a){const f=fl(i);return `<div class="r"${a?` onclick="${a}"`:''}><div><b>${esc(i.n)}</b><small>${esc(i.c)}${f?' · <span class="bad">'+f+'</span>':''}</small></div><div class="rt">${i.price>0?m(i.price)+(un(i)=='pc'?'':'/'+un(i)):'—'}<small>${ul(i,i.stock)} in stock</small></div></div>`}
-function resDraw(){const q=$('#sq');if(!q)return;const v=q.value;$('#res').innerHTML=v.trim()?(find(v,25).map(i=>row(i,`add('${i.id}')`)).join('')||'<p class="mut">No match</p>'):''}
-function add(id){const l=cart.find(x=>x.id==id);if(l)l.q++;else cart.push({id,q:1,p:item(id).price});const q=$('#sq');if(q)q.value='';resDraw();cartDraw()}
+function row(i,a){const f=fl(i);return `<div class="r" onclick="${a}"><div><b>${esc(i.n)}</b><small>${esc(i.c)}${f?' · <span class="bad">'+f+'</span>':''}</small></div><div class="rt">${i.price>0?m(i.price)+(un(i)=='pc'?'':'/'+un(i)):'—'}<small>${ul(i,i.stock)} in stock</small></div></div>`}
+function closeM(){$('#md').className='';$('#md').innerHTML=''}
+function modal(h){$('#md').innerHTML=`<div class="mb">${h}</div>`;$('#md').className='on'}
+
+/* SELL */
+function vSell(){return `${IT().length?'':'<div class="card">No items yet. Go to Setup and load your start data file, or sync from the cloud.</div>'}<input id="sq" oninput="resDraw()" placeholder="Search item to sell…" autocomplete="off"><div id="res"></div><div id="cart"></div>`}
+function resDraw(){const q=$('#sq').value;$('#res').innerHTML=q.trim()?(find(q,25).map(i=>row(i,`add('${i.id}')`)).join('')||'<p class="mut">No match</p>'):''}
+function add(id){const l=cart.find(x=>x.id==id);if(l)l.q++;else cart.push({id,q:1,p:item(id).price});$('#sq').value='';resDraw();cartDraw()}
 const tot=()=>cart.reduce((a,l)=>a+l.q*l.p,0);
-function qty(k,d){const l=cart[k];if(!l)return;l.q=+(l.q+d*st(item(l.id))).toFixed(2);if(l.q<=0)cart.splice(k,1);cartDraw()}
+function qty(k,d){const l=cart[k];l.q=+(l.q+d*st(item(l.id))).toFixed(2);if(l.q<=0)cart.splice(k,1);cartDraw()}
 function cq(k,v){v=+v;if(v>0)cart[k].q=v;else cart.splice(k,1);cartDraw()}
 function rm(k){cart.splice(k,1);cartDraw()}
 function cp(k,v){cart[k].p=+v||0;cartDraw()}
 function cartDraw(){const el=$('#cart');if(!el)return;if(!cart.length){el.innerHTML='<p class="mut">Cart is empty. Search an item above.</p>';return}
-el.innerHTML=cart.map((l,k)=>{const i=item(l.id);if(!i)return '';const ro=ROLE!=='owner'||(lk&&ROLE==='owner');return `<div class="card"><div class="rw"><b>${esc(i.n)}</b><button class="x" onclick="rm(${k})">✕</button></div><div class="rw"><div class="qt"><button onclick="qty(${k},-1)">−</button><input type="number" step="any" style="width:72px;margin:0" value="${l.q}" onchange="cq(${k},this.value)"><span>${un(i)=='pc'?'':un(i)}</span><button onclick="qty(${k},1)">+</button></div><label>Price<input type="number" step="0.01" value="${l.p}" ${ro?'readonly':''} onchange="cp(${k},this.value)"></label><b>${m(l.q*l.p)}</b></div>${l.q>i.stock?`<small class="bad">Only ${i.stock} in stock</small>`:''}</div>`}).join('')+
-`<div class="card">${ROLE==='owner'?`<label>Discount (GHS)<input type="number" step="0.01" value="${disc||''}" onchange="disc=+this.value||0;cartDraw()"></label>`:''}<label>Payment<select onchange="pay=this.value;cartDraw()">${['Cash','MoMo','Card'].map(p=>`<option ${p==pay?'selected':''}>${p}</option>`).join('')}</select></label>${pay=='MoMo'&&mos().length>1?`<label>MoMo number paid to<select onchange="mn=this.value">${mos().map(x=>`<option ${x==mn?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:''}${pay=='MoMo'&&!mos().length?`<label>MoMo number paid to<input value="${esc(mn)}" placeholder="024…" onchange="mn=this.value"></label>`:''}<label>Served by<input list="stf" value="${esc(att)}" ${ROLE!=='owner'?'readonly':''} placeholder="Attendant name" onchange="att=this.value;try{localStorage.setItem('fs_att',att)}catch(e){}"><datalist id="stf">${(shop().staff||'').split(',').map(x=>`<option value="${esc(x.trim())}">`).join('')}</datalist></label><label>Customer WhatsApp (optional)<input type="tel" value="${esc(ph)}" placeholder="024xxxxxxx" onchange="ph=this.value"></label><div class="tot"><span>Total</span><b>GHS ${m(tot()-disc)}</b></div><div id="err" class="bad"></div><button class="pri" style="width:100%" onclick="done()">Complete sale</button></div>`}
-function done(){
-  if(!cart.length)return;
-  if(cart.some(l=>!(l.p>0))){$('#err').textContent='Set a price for every item.';return}
-  const s={id:nid(),t:Date.now(),by:att,byEmail:(ME&&ME.email||'').toLowerCase(),sh:SH,nm:shop().n,loc:shop().addr,tel:shop().tel,disc:ROLE==='owner'?disc:0,total:Math.max(0,tot()-(ROLE==='owner'?disc:0)),pay,mn:pay=='MoMo'?(mn||mos()[0]||''):'',ph,dev:dv().id,lines:cart.map(l=>{const i=item(l.id);return{id:i.id,n:i.n,q:l.q,u:un(i),p:l.p,c:i.cost}})};
-  const b=db.batch();b.set(db.collection('sales').doc(),s);
-  cart.forEach(l=>{if(item(l.id))b.update(db.collection('items').doc(l.id),{stock:FV.increment(-l.q)})});
-  b.commit().catch(()=>setStatus('Sale saved on this device; it will sync when online.'));
-  cart.forEach(l=>{const i=item(l.id);if(i)i.stock=+(i.stock-l.q).toFixed(2)});
-  cart=[];disc=0;ph='';draw();show(s);
-}
+el.innerHTML=cart.map((l,k)=>{const i=item(l.id);return `<div class="card"><div class="rw"><b>${esc(i.n)}</b><button class="x" onclick="rm(${k})">✕</button></div><div class="rw"><div class="qt"><button onclick="qty(${k},-1)">−</button><input type="number" step="any" style="width:72px;margin:0" value="${l.q}" onchange="cq(${k},this.value)"><span>${un(i)=='pc'?'':un(i)}</span><button onclick="qty(${k},1)">+</button></div><label>Price<input type="number" step="0.01" value="${l.p}" ${lk?'readonly':''} onchange="cp(${k},this.value)"></label><b>${m(l.q*l.p)}</b></div>${l.q>i.stock?`<small class="bad">Only ${i.stock} in stock</small>`:''}</div>`}).join('')+
+`<div class="card"><label>Discount (GHS)<input type="number" step="0.01" value="${disc||''}" onchange="disc=+this.value||0;cartDraw()"></label><label>Payment<select onchange="pay=this.value;cartDraw()">${['Cash','MoMo','Card'].map(p=>`<option ${p==pay?'selected':''}>${p}</option>`).join('')}</select></label>${pay=='MoMo'&&mos().length>1?`<label>MoMo number paid to<select onchange="mn=this.value">${mos().map(x=>`<option ${x==mn?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:''}${pay=='MoMo'&&!mos().length?`<label>MoMo number paid to<input value="${esc(mn)}" placeholder="024…" onchange="mn=this.value"></label>`:''}<label>Served by<input list="stf" value="${esc(att)}" placeholder="Attendant name" ${lk?'readonly':''} onchange="att=this.value;try{localStorage.setItem('fs_att',att)}catch(e){}"><datalist id="stf">${(shop().staff||'').split(',').map(x=>`<option value="${esc(x.trim())}">`).join('')}</datalist></label><label>Customer WhatsApp (optional)<input type="tel" value="${esc(ph)}" placeholder="024xxxxxxx" onchange="ph=this.value"></label><div class="tot"><span>Total</span><b>GHS ${m(tot()-disc)}</b></div><div id="err" class="bad"></div><button class="pri" style="width:100%" onclick="done()">Complete sale</button></div>`}
+function done(){if(cart.some(l=>!(l.p>0))){$('#err').textContent='Set a price for every item.';return}
+const s={id:nid(),t:Date.now(),by:att,sh:SH,nm:shop().n,loc:shop().addr,tel:shop().tel,disc,total:Math.max(0,tot()-disc),pay,mn:pay=='MoMo'?(mn||mos()[0]||''):'',ph,lines:cart.map(l=>{const i=item(l.id);return{id:i.id,n:i.n,q:l.q,u:un(i),p:l.p,c:i.cost}})};
+const bt=db.batch(),F=firebase.firestore.FieldValue;bt.set(db.doc('sales/'+s.id),{...s,uid:USR.uid});s.lines.forEach(l=>bt.update(db.doc('items/'+l.id),{stock:F.increment(-l.q)}));bt.commit().catch(e=>console.log(e));cart=[];disc=0;ph='';draw();show(s)}
 function rc(s){const L='------------------------------',H=S.shops.find(x=>x.id==s.sh)||shop();return [`*${s.nm||H.n}*`,s.loc??H.addr,(s.tel??H.tel)?'Tel: '+(s.tel??H.tel):'',`Receipt #${s.id}`,new Date(s.t).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}),s.by?'Served by: '+s.by:'',L,...s.lines.map(l=>`${l.q}${l.u&&l.u!='pc'?' '+l.u:''} × ${l.n} @ ${m(l.p)} = ${m(l.q*l.p)}`),L,s.disc?`Discount: -${m(s.disc)}`:'',`*TOTAL: GHS ${m(s.total)}*`,`Paid by: ${s.pay}`,s.mn?`MoMo paid to: ${s.mn}`:'','','Thank you for shopping with us!'].filter(x=>x!=='').join('\n')}
 function show(s){const t=rc(s);let d=(s.ph||'').replace(/\D/g,'');if(d[0]=='0')d='233'+d.slice(1);window.cur=t;
 modal(`${(!shop().addr||!shop().tel)?'<small class="bad">Location or contact numbers not set. Go to Setup, then Receipt details.</small>':''}<pre id="rtx">${esc(t)}</pre><div class="rw"><a class="pri btn" target="_blank" rel="noopener" href="https://wa.me/${d}?text=${encodeURIComponent(t)}">Send on WhatsApp</a><button onclick="window.print()">Print</button><button onclick="cpy()">Copy</button><button onclick="closeM()">Close</button></div>`)}
 function cpy(){try{navigator.clipboard.writeText(window.cur)}catch(e){const r=document.createRange();r.selectNode($('#rtx'));getSelection().removeAllRanges();getSelection().addRange(r)}}
 
-/* ---------------- items ---------------- */
-function vItems(){return `<div class="rw"><input id="fq" placeholder="Search items…" value="${esc(fq)}" oninput="fq=this.value;listDraw()"><select style="max-width:130px" onchange="flt=this.value;listDraw()">${[['','All'],['fix','Needs fix'],['low','Low stock']].map(o=>`<option value="${o[0]}" ${o[0]==flt?'selected':''}>${o[1]}</option>`).join('')}</select></div>${ROLE==='owner'?'<button onclick="edit(0)">+ Add item</button>':''}<p class="mut" id="cnt"></p><div id="lst"></div>`}
-function listDraw(){let a=fq.trim()?find(fq,9999):IT();if(flt=='fix')a=a.filter(fl);if(flt=='low')a=a.filter(i=>i.stock<=lw(i));const c=$('#cnt');if(c)c.textContent=`${a.length} items`+(a.length>80?' (showing 80, search to narrow)':'');const l=$('#lst');if(!l)return;l.innerHTML=a.slice(0,80).map(i=>row(i,ROLE==='owner'?`edit('${i.id}')`:'')).join('')}
-function edit(id){const i=id?item(id):{n:'',c:'',price:0,cost:0,stock:0,lw:3,u:'pc'};window._editBase=id?i.stock:0;
+/* ITEMS */
+function vItems(){return `<div class="rw"><input id="fq" placeholder="Search items…" value="${esc(fq)}" oninput="fq=this.value;listDraw()"><select style="max-width:130px" onchange="flt=this.value;listDraw()">${[['','All'],['fix','Needs fix'],['low','Low stock']].map(o=>`<option value="${o[0]}" ${o[0]==flt?'selected':''}>${o[1]}</option>`).join('')}</select></div><button onclick="edit(0)">+ Add item</button><p class="mut" id="cnt"></p><div id="lst"></div>`}
+function listDraw(){let a=fq.trim()?find(fq,9999):IT();if(flt=='fix')a=a.filter(fl);if(flt=='low')a=a.filter(i=>i.stock<=lw(i));$('#cnt').textContent=`${a.length} items`+(a.length>80?' (showing 80, search to narrow)':'');$('#lst').innerHTML=a.slice(0,80).map(i=>row(i,`edit('${i.id}')`)).join('')}
+function edit(id){const i=id?item(id):{n:'',c:'',price:0,cost:0,stock:0};
 modal(`<h3>${id?'Edit item':'New item'}</h3><label>Name<input id="e_n" value="${esc(i.n)}"></label><label>Category<input id="e_c" value="${esc(i.c)}"></label><div class="g2"><label>Selling price / unit<input id="e_p" type="number" step="0.01" value="${i.price}"></label><label>Cost / piece<input id="e_k" type="number" step="0.01" value="${i.cost}"></label><label>Stock (selling unit)<input id="e_s" type="number" value="${i.stock}"></label><label>Sold by<select id="e_u">${['pc','yd','m','ft','kg','L'].map(u=>`<option ${u==un(i)?'selected':''}>${u}</option>`).join('')}</select></label><label>Low-stock alert at<input id="e_l" type="number" value="${lw(i)}"></label></div><div class="card"><small>Cost is per dozen, box or roll? Enter pack cost and units in the pack (yards per roll).</small><div class="g2"><input id="e_pc" type="number" step="0.01" placeholder="Pack cost"><input id="e_ps" type="number" placeholder="Units in pack"></div><button onclick="pk()">Set cost per piece</button><button onclick="dz()">Stock was in dozens: ×12</button></div><div class="rw"><button class="pri" onclick="sv('${id||''}')">Save</button><button onclick="closeM()">Cancel</button>${id?`<button class="bad" onclick="dl('${id}',this)">Delete</button>`:''}</div>`)}
 function pk(){const c=$('#e_pc').value/$('#e_ps').value;if(isFinite(c)&&c>0)$('#e_k').value=c.toFixed(2)}
 function dz(){$('#e_s').value=(+$('#e_s').value||0)*12}
-function dl(id,b){if(!b.dataset.c){b.dataset.c=1;b.textContent='Tap again to delete';return}db.collection('items').doc(id).delete().catch(e=>alert(e.message));S.items=S.items.filter(x=>x.id!=id);closeM();draw()}
-function sv(id){
-  const n=$('#e_n').value.trim();if(!n)return;
-  const ns=+$('#e_s').value||0;
-  const o={n,c:$('#e_c').value.trim(),price:+$('#e_p').value||0,cost:+$('#e_k').value||0,lw:+$('#e_l').value||0,u:$('#e_u').value,ts:Date.now()};
-  if(id){
-    const i=item(id),base=window._editBase??i.stock;
-    o.stock=FV.increment(+(ns-base).toFixed(2));
-    db.collection('items').doc(id).update(o).catch(e=>alert('Save failed: '+e.message));
-    if(i){i.n=o.n;i.c=o.c;i.price=o.price;i.cost=o.cost;i.lw=o.lw;i.u=o.u;i.stock=ns;i.ts=o.ts}
-  }else{
-    const ref=db.collection('items').doc();o.sh=SH;o.stock=ns;o.id=ref.id;
-    ref.set(o).catch(e=>alert('Save failed: '+e.message));
-  }
-  closeM();draw();
-}
+function dl(id,b){if(!b.dataset.c){b.dataset.c=1;b.textContent='Tap again to delete';return}db.doc('items/'+id).delete();closeM()}
+function sv(id){const n=$('#e_n').value.trim();if(!n)return;const ns=+$('#e_s').value||0,o={n,c:$('#e_c').value.trim(),price:+$('#e_p').value||0,cost:+$('#e_k').value||0,lw:+$('#e_l').value,u:$('#e_u').value,q:0,ts:Date.now()},F=firebase.firestore.FieldValue;
+if(id){const i=item(id);if(ns!==i.stock)o.stock=F.increment(+(ns-i.stock).toFixed(2));db.doc('items/'+id).set(o,{merge:true})}else db.doc('items/'+uid()).set({...o,stock:ns,sh:SH});closeM()}
 
-/* ---------------- restock ---------------- */
+/* RESTOCK */
 function vRs(){return `<input id="rq" oninput="rsDraw()" placeholder="Search item received…" autocomplete="off"><div id="rres"></div><div id="rbox"></div>`}
-function rsDraw(){const q=$('#rq');if(!q)return;const v=q.value;$('#rres').innerHTML=v.trim()?find(v,15).map(i=>row(i,`pick('${i.id}')`)).join(''):''}
+function rsDraw(){const q=$('#rq').value;$('#rres').innerHTML=q.trim()?find(q,15).map(i=>row(i,`pick('${i.id}')`)).join(''):''}
 function pick(id){const i=item(id);$('#rres').innerHTML='';$('#rq').value='';$('#rbox').innerHTML=`<div class="card"><b>${esc(i.n)}</b><small>Stock now ${i.stock} · cost ${m(i.cost)} each</small><div class="g2"><label>Packs received<input id="r_n" type="number" value="1"></label><label>Units per pack (dozen = 12, roll = yards)<input id="r_z" type="number" value="1"></label><label>Pack cost (optional)<input id="r_c" type="number" step="0.01"></label></div><button class="pri" onclick="rsOk('${id}')">Add to stock</button><p id="rmsg" class="ok"></p></div>`}
-function rsOk(id){
-  const i=item(id),z=+$('#r_z').value||1,n=(+$('#r_n').value||0)*z;if(n<=0)return;
-  const c=+$('#r_c').value;const up={stock:FV.increment(n),ts:Date.now()};if(c>0)up.cost=+(c/z).toFixed(2);
-  db.collection('items').doc(id).update(up).catch(e=>alert(e.message));
-  if(i){i.stock=+(i.stock+n).toFixed(2);if(c>0)i.cost=+(c/z).toFixed(2)}
-  $('#rmsg').textContent=`Added ${n}. Stock now ${i?i.stock:''}.`;
-}
+function rsOk(id){const z=+$('#r_z').value||1,n=(+$('#r_n').value||0)*z,F=firebase.firestore.FieldValue;if(n<=0)return;const o={stock:F.increment(n),q:0,ts:Date.now()},c=+$('#r_c').value;if(c>0)o.cost=+(c/z).toFixed(2);db.doc('items/'+id).update(o);db.collection('log').add({t:Date.now(),i:id,d:n,by:att});$('#rmsg').textContent='Added '+n+'.'}
 
-/* ---------------- report ---------------- */
-async function loadReport(){
-  if(ROLE!=='owner')return;
-  const id=++repReq;rloading=true;rerr='';draw();
-  const f=rp=='all'?0:rp=='week'?Date.now()-6048e5:new Date().setHours(0,0,0,0);
-  try{
-    const snap=await db.collection('sales').where('t','>=',f).orderBy('t','asc').get();
-    if(id!==repReq)return;
-    RSALES=snap.docs.map(d=>d.data());
-  }catch(e){if(id!==repReq)return;rerr=e.message;RSALES=[]}
-  rloading=false;if(tab=='rep')draw();
-}
-function vRep(){
-  if(rloading)return '<p class="mut">Loading sales…</p>';
-  if(rerr)return '<p class="bad">Could not load sales: '+esc(rerr)+'</p><button onclick="loadReport()">Retry</button>';
-  const all=rsc=='all',pool=all?S.items:IT();
-  const a=RSALES.filter(s=>all||s.sh==SH);
-  const rev=a.reduce((x,s)=>x+s.total,0),cost=a.reduce((x,s)=>x+s.lines.reduce((y,l)=>y+l.q*l.c,0),0),mp={};
-  a.forEach(s=>s.lines.forEach(l=>{mp[l.n]=(mp[l.n]||0)+l.q}));
-  const top=Object.entries(mp).sort((x,y)=>y[1]-x[1]).slice(0,15),low=pool.filter(i=>i.price>0&&i.stock<=lw(i)).slice(0,40),val=pool.reduce((x,i)=>x+Math.max(0,i.stock)*i.cost,0);
-  const rec=a.slice(-15).reverse();window._rec=rec;
-  return `<select onchange="rsc=this.value;draw()"><option value="one" ${all?'':'selected'}>${esc(shop().n)}</option><option value="all" ${all?'selected':''}>All shops</option></select><select onchange="rp=this.value;loadReport()">${[['today','Today'],['week','Last 7 days'],['all','All time']].map(o=>`<option value="${o[0]}" ${o[0]==rp?'selected':''}>${o[1]}</option>`).join('')}</select>
+/* REPORT */
+function vRep(){const f=rp=='all'?0:rp=='week'?Date.now()-6048e5:new Date().setHours(0,0,0,0),all=rsc=='all',pool=all?S.items:IT(),a=S.sales.filter(s=>s.t>=f&&(all||s.sh==SH));
+const rev=a.reduce((x,s)=>x+s.total,0),cost=a.reduce((x,s)=>x+s.lines.reduce((y,l)=>y+l.q*l.c,0),0),mp={};
+a.forEach(s=>s.lines.forEach(l=>{mp[l.n]=(mp[l.n]||0)+l.q}));
+const top=Object.entries(mp).sort((x,y)=>y[1]-x[1]).slice(0,15),low=pool.filter(i=>i.price>0&&i.stock<=lw(i)).slice(0,40),val=pool.reduce((x,i)=>x+Math.max(0,i.stock)*i.cost,0);
+return `<select onchange="rsc=this.value;draw()"><option value="one" ${all?'':'selected'}>${esc(shop().n)}</option><option value="all" ${all?'selected':''}>All shops</option></select><select onchange="rp=this.value;draw()">${[['today','Today'],['week','Last 7 days'],['all','All time']].map(o=>`<option value="${o[0]}" ${o[0]==rp?'selected':''}>${o[1]}</option>`).join('')}</select>
 <div class="k"><div>Sales<b>GHS ${m(rev)}</b></div><div>Profit<b>GHS ${m(rev-cost)}</b></div><div>Receipts<b>${a.length}</b></div><div>Stock value (cost)<b>GHS ${m(val)}</b></div></div>
 ${all?'<h3>By shop</h3>'+S.shops.map(h=>{const z=a.filter(s=>s.sh==h.id);return '<div class="rw"><span>'+esc(h.n)+'</span><b>GHS '+m(z.reduce((x,s)=>x+s.total,0))+'</b></div>'}).join(''):''}<h3>Items sold</h3>${top.map(t=>`<div class="rw"><span>${esc(t[0])}</span><b>${t[1]}</b></div>`).join('')||'<p class="mut">No sales yet</p>'}
 <h3>Low or out of stock (${low.length})</h3>${low.map(i=>`<div class="rw"><span>${esc(i.n)}</span><b class="${i.stock<=0?'bad':''}">${i.stock}</b></div>`).join('')}
-<h3>Recent receipts</h3>${rec.map((s,k)=>`<div class="r" onclick="show(window._rec[${k}])"><span>#${s.id} · ${new Date(s.t).toLocaleTimeString('en-GB',{timeStyle:'short'})}</span><b>${m(s.total)}</b></div>`).join('')}`;
-}
+<h3>Recent receipts</h3>${a.slice(-15).reverse().map(s=>`<div class="r" onclick="show(S.sales.find(x=>x.id=='${s.id}'))"><span>#${s.id} · ${new Date(s.t).toLocaleTimeString('en-GB',{timeStyle:'short'})}</span><b>${m(s.total)}</b></div>`).join('')}`}
 
-/* ---------------- setup ---------------- */
-function cfg(k,v){shop()[k]=v;S.sts=Date.now();sDirty=Date.now();saveSettings();const p=$('#pv');if(p)p.textContent=hdr()}
-let stm=0;
-function saveSettings(){if(ROLE!=='owner')return;clearTimeout(stm);stm=setTimeout(()=>{db.collection('meta').doc('settings').set({name:S.name,shops:S.shops,sts:S.sts||Date.now()},{merge:true}).catch(e=>setStatus('Save failed: '+e.message))},500)}
-function savePrivate(){if(ROLE!=='owner')return;db.collection('meta').doc('private').set({pin:S.pin||'',sts:S.sts||Date.now()},{merge:true}).catch(e=>setStatus('Save failed: '+e.message))}
-async function saveAll(){
-  clearTimeout(stm);
-  S.sts=Date.now();sDirty=Date.now();
-  const b=$('#savebtn');
-  try{
-    await db.collection('meta').doc('settings').set({name:S.name,shops:S.shops,sts:S.sts},{merge:true});
-    await db.collection('meta').doc('private').set({pin:S.pin||'',sts:S.sts},{merge:true});
-    if(b){b.textContent='Saved ✓';setTimeout(()=>{b.textContent='Save'},1500)}
-  }catch(e){setStatus('Save failed: '+e.message)}
-}
-async function setp(){const v=$('#np').value;if(v.length<4)return;S.pin=await hp(v);S.sts=Date.now();lk=false;sDirty=Date.now();savePrivate();nav();draw()}
-function clp(){S.pin='';S.sts=Date.now();lk=false;sDirty=Date.now();savePrivate();nav();draw()}
-async function addStaff(){
-  const u=$('#st_u').value.trim().toLowerCase(),n=$('#st_n').value.trim();
-  if(!unameOk(u)){alert('Username: 3–20 characters (letters, numbers, dot, dash, underscore)');return}
-  const email=toEmail(u);
-  try{
-    const b=db.batch();
-    b.set(db.collection('usernames').doc(u),{email,username:u,name:n,role:'attendant',active:true,added:Date.now()},{merge:true});
-    b.set(db.collection('staff').doc(email),{email,username:u,name:n,role:'attendant',active:true,added:Date.now()},{merge:true});
-    await b.commit();
-    $('#st_u').value='';$('#st_n').value='';
-  }catch(e){alert(e.message)}
-}
-async function appr(k){
-  const s=STAFF[k];if(!s)return;
-  try{
-    const b=db.batch();
-    b.update(db.collection('staff').doc(s.email),{role:'attendant',active:true});
-    if(s.username)b.set(db.collection('usernames').doc(s.username),{email:s.email,username:s.username,name:s.name||'',role:'attendant',active:true},{merge:true});
-    await b.commit();
-  }catch(e){alert(e.message)}
-}
-async function rmStaff(k){
-  const s=STAFF[k];if(!s)return;
-  if(!confirm('Remove '+(s.username||s.email)+'?'))return;
-  try{
-    const b=db.batch();
-    b.delete(db.collection('staff').doc(s.email));
-    if(s.username)b.delete(db.collection('usernames').doc(s.username));
-    await b.commit();
-  }catch(e){alert(e.message)}
-}
-async function addOwner(){
-  const e=$('#own_e').value.trim().toLowerCase(),n=$('#own_n').value.trim();
-  if(!isEmail(e)){alert('Enter a valid email');return}
-  if(e===OWNER_EMAIL){alert('That is the main owner already');return}
-  try{
-    const d=await db.collection('owners').doc(e).get();
-    if(d.exists){alert('That email is already an owner');return}
-    await db.collection('owners').doc(e).set({email:e,name:n,added:Date.now()});
-    $('#own_e').value='';$('#own_n').value='';
-  }catch(err){alert(err.message)}
-}
-async function rmOwner(k){
-  const o=OWNERS[k];if(!o)return;
-  if((o.email||'').toLowerCase()===(ME.email||'').toLowerCase()){alert('You cannot remove yourself');return}
-  if(!confirm('Remove '+o.email+' as owner?'))return;
-  try{await db.collection('owners').doc(o.email).delete()}catch(e){alert(e.message)}
-}
-async function setMyUsername(v){
-  v=v.trim().toLowerCase();
-  if(v&&!unameOk(v)){alert('Username: 3–20 characters (letters, numbers, dot, dash, underscore)');return}
-  const em=(ME.email||'').toLowerCase();
-  const old=MY_USERNAME;
-  try{
-    if(v){
-      const d=await db.collection('usernames').doc(v).get();
-      if(d.exists&&(d.data().email||'').toLowerCase()!==em){alert('That username is already taken');return}
-    }
-    if(old&&old!==v)await db.collection('usernames').doc(old).delete();
-    if(v)await db.collection('usernames').doc(v).set({email:em,username:v,name:'Owner',role:'owner',active:true},{merge:true});
-    MY_USERNAME=v;
-    draw();
-  }catch(e){alert(e.message)}
-}
-function vSet(){
-  const f=IT().filter(fl).length;
-  const st=STAFF.map((s,k)=>`<div class="rw"><span>${esc(s.name||'—')} <small>${esc(s.username||s.email)}</small></span><span>${s.role=='pending'?'<b class="bad">pending</b> ':''}${s.active?'<span class="ok">active</span>':'<span class="mut">inactive</span>'} <button onclick="appr(${k})">Approve</button><button class="bad" onclick="rmStaff(${k})">Remove</button></span></div>`).join('');
-  const ow=OWNERS.map((o,k)=>`<div class="rw"><span>${esc(o.name||'—')} <small>${esc(o.email)}</small></span><button class="bad" onclick="rmOwner(${k})">Remove</button></div>`).join('');
-  return `<h3>Receipt details: ${esc(shop().n)}</h3>
-  <p class="mut">Each shop has its own details. Switch shop at the top of the page.</p>
-  <label>Shop name<input value="${esc(shop().n)}" oninput="cfg('n',this.value)"></label>
-  <label>Location<input value="${esc(shop().addr)}" oninput="cfg('addr',this.value)"></label>
-  <label>Contact numbers<input value="${esc(shop().tel)}" placeholder="0244000000 / 0200000000" oninput="cfg('tel',this.value)"></label>
-  <label>MoMo number(s) payments go to (separate with commas)<input value="${esc(shop().momo)}" placeholder="0244000000 (Name)" oninput="cfg('momo',this.value)"></label>
-  <label>Attendants (separate with commas)<input value="${esc(shop().staff||'')}" oninput="cfg('staff',this.value)"></label>
-  <label>This device name<input value="${esc(dv().n)}" onchange="sdn(this.value)"></label>
-  <div class="rw"><button class="pri" id="savebtn" onclick="saveAll()">Save</button><small class="mut">Auto-saves too; tap Save to confirm.</small></div>
-  <h3>Receipt header preview</h3><pre id="pv">${esc(hdr())}</pre>
-  <h3>Attendants' logins</h3>
-  <p class="mut">Add each attendant's username. They open this link, tap Create account with that username and a password, then they can sell. They cannot edit items, prices or settings.</p>
-  <div class="rw"><input id="st_u" placeholder="username" autocapitalize="off" spellcheck="false"><input id="st_n" placeholder="Name"><button class="pri" onclick="addStaff()">Add</button></div>
-  ${st||'<p class="mut">No attendants yet.</p>'}
-  <h3>Additional owners</h3>
-  <p class="mut">Owners have full access like you. They sign in with their own Gmail (Create account first).</p>
-  <div class="rw"><input id="own_e" type="email" placeholder="newowner@gmail.com"><input id="own_n" placeholder="Name"><button class="pri" onclick="addOwner()">Add</button></div>
-  ${ow||'<p class="mut">No additional owners yet.</p>'}
-  <h3>Your username (optional)</h3>
-  <p class="mut">Let you sign in with a short username instead of your email. Each owner has their own.</p>
-  <label>Your username<input id="own_u" value="${esc(MY_USERNAME)}" autocapitalize="off" spellcheck="false" onchange="setMyUsername(this.value)"></label>
-  <h3>Owner PIN</h3>
-  <p class="mut">On the owner's devices, the PIN locks editing. Cashiers can still sell while locked. It does not replace the login. Shared by all owners.</p>
-  <input id="np" type="password" inputmode="numeric" placeholder="New PIN (4+ digits)"><button onclick="setp()">${S.pin?'Change':'Set'} PIN</button>${S.pin?'<button onclick="clp()">Remove PIN</button>':''}
-  <div class="card"><b>${IT().length} items in ${esc(shop().n)}</b><small>${f} need a check (no price or cost above price). Use Items → Needs fix.</small></div>
-  <h3>Backup</h3>
-  <p class="mut">Cloud data is in your Firebase project. Export a copy regularly.</p>
-  <label>Load a start data or backup file (replaces cloud items and settings)</label>
-  <input type="file" accept=".json" onchange="impf(this)">
-  <small id="ist" class="mut"></small>
-  <textarea id="bk" rows="6"></textarea>
-  <div class="rw"><button onclick="$('#bk').value=JSON.stringify({name:S.name,shops:S.shops,items:S.items})">Export</button><button onclick="imp(this)">Import (replaces items)</button></div>`;
-}
-async function replaceCloud(d){
-  const raw = Array.isArray(d.items) ? d.items : [];
-  const items = [];
-  for (const i of raw) {
-    if (!i || typeof i !== 'object') continue;
-    const rawId = i.id;
-    const id = (typeof rawId === 'string' && rawId.trim() && !rawId.includes('/')) ? rawId.trim() : '';
-    items.push({
-      sh:    String(i.sh || 'hw'),
-      n:     String(i.n || i.name || ''),
-      c:     String(i.c || i.category || ''),
-      price: +i.price || 0,
-      cost:  +i.cost || 0,
-      lw:    (i.lw == null) ? 3 : +i.lw,
-      u:     String(i.u || 'pc'),
-      stock: +(i.stock ?? i.s0 ?? 0),
-      ts:    +i.ts || Date.now(),
-      _id:   id
-    });
-  }
-  if (!items.length) { alert('No usable items found in the file.'); return; }
-
-  const rawShops = Array.isArray(d.shops) && d.shops.length ? d.shops : defaultShops();
-  const shops = rawShops.map(h => ({
-    id:    String(h.id || 'hw'),
-    n:     String(h.n || 'Shop'),
-    addr:  String(h.addr || ''),
-    tel:   String(h.tel || ''),
-    momo:  String(h.momo || ''),
-    staff: String(h.staff || '')
-  }));
-
-  // Delete existing items in batches of 400
-  const ex = await db.collection('items').get();
-  let b = db.batch(), k = 0;
-  for (const doc of ex.docs) {
-    b.delete(doc.ref);
-    if (++k >= 400) { await b.commit(); b = db.batch(); k = 0; }
-  }
-  if (k) await b.commit();
-
-  // Write new items in batches of 400
-  b = db.batch(); k = 0;
-  for (const it of items) {
-    const ref = it._id
-      ? db.collection('items').doc(it._id)
-      : db.collection('items').doc();
-    const { _id, ...rest } = it;
-    b.set(ref, { ...rest, id: ref.id });
-    if (++k >= 400) { await b.commit(); b = db.batch(); k = 0; }
-  }
-  if (k) await b.commit();
-
-  await db.collection('meta').doc('settings').set({
-    name: d.name || 'FreeStyle Solutions',
-    shops,
-    sts: Date.now()
-  }, { merge: true });
-
-  S.shops = shops;
-  if (d.name) S.name = d.name;
-  norm();
-  draw();
-  alert('Done. ' + items.length + ' items uploaded.');
-}
-
-async function impf(el){
-  const x = $('#ist');
-  if (x) x.textContent = 'Reading…';
-  try {
-    const txt = await el.files[0].text();
-    let d;
-    try { d = JSON.parse(txt); } catch (e) { if (x) x.textContent = 'That file is not valid JSON'; return; }
-    if (!d || typeof d !== 'object') { if (x) x.textContent = 'File has no data'; return; }
-    if (!Array.isArray(d.items)) { if (x) x.textContent = 'File has no "items" list'; return; }
-    if (!confirm('Replace cloud items and settings with this file?\n\n' + d.items.length + ' items will be uploaded.')) return;
-    if (x) x.textContent = 'Uploading ' + d.items.length + ' items…';
-    await replaceCloud(d);
-    if (x) x.textContent = 'Done. ' + d.items.length + ' items uploaded.';
-  } catch (e) {
-    const msg = (e && (e.message || e.code)) ? (e.message || e.code) : String(e);
-    if (x) x.textContent = 'Upload failed: ' + msg;
-    console.error('Import error:', e);
-  } finally {
-    el.value = '';
-  }
-}
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
+/* SETUP */
+function vSet(){const f=IT().filter(fl).length;return `<h3>Receipt details: ${esc(shop().n)}</h3><p class="mut">Each shop has its own details. Switch shop at the top of the page.</p><label>Shop name<input value="${esc(shop().n)}" oninput="cfg('n',this.value)"></label><label>Location<input value="${esc(shop().addr)}" oninput="cfg('addr',this.value)"></label><label>Contact numbers<input value="${esc(shop().tel)}" placeholder="0244000000 / 0200000000" oninput="cfg('tel',this.value)"></label><label>MoMo number(s) payments go to (separate with commas)<input value="${esc(shop().momo)}" placeholder="0244000000 (Name)" oninput="cfg('momo',this.value)"></label><label>Attendants (separate with commas)<input value="${esc(shop().staff||'')}" oninput="cfg('staff',this.value)"></label><label>This device name (e.g. PC, Phone). Use a different name on each device.<input value="${esc(dv().n)}" onchange="sdn(this.value)"></label><h3>Receipt header preview</h3><pre id="pv">${esc(hdr())}</pre><h3>Staff logins</h3>${USERS.map(u=>`<div class="rw"><span>${esc(u.uname||u.name)} · ${u.role=='owner'?'owner':esc((S.shops.find(h=>h.id==u.shop)||{}).n||'')}${u.active===false?' (disabled)':''}</span>${u.role=='att'?`<button onclick="tg('${u.id}',${u.active===false})">${u.active===false?'Enable':'Disable'}</button>`:''}</div>`).join('')}<div class="card"><b>New attendant</b><input id="nu" placeholder="Username (e.g. kofi)" autocapitalize="none"><input id="nn" placeholder="Display name"><input id="np2" placeholder="Password (6+ characters)"><select id="ns">${S.shops.map(h=>`<option value="${h.id}">${esc(h.n)}</option>`).join('')}</select><button class="pri" onclick="mkAtt()">Create login</button><div id="ue" class="bad"></div></div><h3>Data file on this PC</h3><p class="mut">Saves every change to a file on this computer. Use Chrome or Edge. Put the file in a OneDrive or Google Drive folder for cloud backup.</p><div class="rw"><button onclick="pickF(0)">Create data file</button><button onclick="pickF(1)">Open existing file</button><button onclick="recon()">Reconnect last file</button></div><small id="fst" class="mut">${esc(fmsg)}</small><div class="card"><b>${IT().length} items in ${esc(shop().n)}</b><small>${f} need a check (no price, cost above price, or no quantity). Use Items → Needs fix.</small></div><h3>Backup</h3><p class="mut">Data is stored in this browser only. Export regularly and keep the text safe. Use Import to move data to another device.</p><label>Load start data or backup file (replaces local data)</label><input type="file" onchange="impf(this)"><small id="ist" class="mut"></small><textarea id="bk" rows="6"></textarea><div class="rw"><button onclick="$('#bk').value=JSON.stringify(S)">Export</button><button onclick="imp(this)">Import (replaces all)</button></div>`}
+function imp(b){if(!b.dataset.c){b.dataset.c=1;b.textContent='Tap again to confirm';return}try{const d=JSON.parse($('#bk').value);if(!d.items)throw 0;S=d;norm();save();draw()}catch(e){b.textContent='Invalid backup'}}
+let db,auth,USR,PR,USERS=[],UN=[],creating=false,LM='',rt=0;
+const em=u=>u.includes('@')?u:u+'@freestyle-shop.app';
+function vLogin(){return `<div class="card"><h3>Sign in</h3><label>Username or email<input id="lu" autocapitalize="none" autocomplete="username"></label><label>Password<input id="lp" type="password" autocomplete="current-password"></label><div id="le" class="bad">${esc(LM)}</div><button class="pri" style="width:100%" onclick="login()">Sign in</button><p class="mut">First time ever? Fill the boxes above, then <a href="#" onclick="mkOwner();return false">create the owner account</a>.</p></div>`}
+async function login(){$('#le').textContent='Signing in…';try{await auth.signInWithEmailAndPassword(em($('#lu').value.trim().toLowerCase()),$('#lp').value)}catch(e){$('#le').textContent='Wrong username or password, or no internet.'}}
+async function mkOwner(){const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value,er=$('#le');if(!u||p.length<6){er.textContent='Enter a username or email and a password of 6+ characters first.';return}creating=true;try{const c=await auth.createUserWithEmailAndPassword(em(u),p);await db.doc('users/'+c.user.uid).set({uname:u,name:u,role:'owner',active:true});await db.doc('meta/setup').set({ownerUid:c.user.uid});creating=false;boot(c.user)}catch(e){creating=false;er.textContent=e.message}}
+async function mkAtt(){const u=$('#nu').value.trim().toLowerCase(),n=$('#nn').value.trim()||u,p=$('#np2').value,sh=$('#ns').value,er=$('#ue');er.textContent='';if(!/^[a-z0-9._-]{3,20}$/.test(u)||p.length<6){er.textContent='Username: 3+ letters/numbers. Password: 6+ characters.';return}try{const sec=firebase.apps.find(a=>a.name=='sec')||firebase.initializeApp(FBC,'sec'),c=await sec.auth().createUserWithEmailAndPassword(em(u),p);await sec.auth().signOut();await db.doc('users/'+c.user.uid).set({uname:u,name:n,role:'att',shop:sh,active:true});er.textContent='Created. Give them the link, username and password.'}catch(e){er.textContent=e.message}}
+function tg(id,en){db.doc('users/'+id).update({active:en})}
+function seed(){const b=db.batch();[['hw','FreeStyle Hardware'],['ph','FreeStyle Phones & Accessories'],['el','FreeStyle Electricals & Electronics']].forEach(x=>b.set(db.doc('shops/'+x[0]),{n:x[1],addr:'',tel:'',momo:'',staff:''}));b.commit()}
+function rf(){clearTimeout(rt);rt=setTimeout(()=>{if(!PR||$('#md').className)return;if(tab=='sell'){cartDraw();const q=$('#sq');if(q&&q.value)resDraw()}else draw()},150)}
+async function boot(u){if(creating)return;USR=u;UN.forEach(f=>f());UN=[];if(!u){PR=null;$('#nav').innerHTML='';$('#v').innerHTML=vLogin();return}
+try{const d=await db.doc('users/'+u.uid).get();PR=d.exists?d.data():null;if(PR)try{localStorage.setItem('fs_pr',JSON.stringify(PR))}catch(e){}}catch(e){try{PR=JSON.parse(ls('fs_pr'))}catch(x){PR=null}}
+if(!PR||PR.active===false){LM='This account is not active.';await auth.signOut();return}
+LM='';lk=PR.role!='owner';tab='sell';S={items:[],sales:[],rs:[],adj:[],del:[],shops:[],name:'FreeStyle Solutions',addr:'',tel:'',momo:''};SH=lk?PR.shop:(ls('fs_shop')||'hw');att=lk?PR.name:ls('fs_att');
+const w=(q,f)=>UN.push(q.onSnapshot(f,e=>console.log(e.message)));
+w(db.collection('shops'),s=>{S.shops=s.docs.map(d=>({...d.data(),id:d.id}));if(!S.shops.length&&!lk)seed();shNav();rf()});
+w(lk?db.collection('items').where('sh','==',PR.shop):db.collection('items'),s=>{S.items=s.docs.map(d=>({...d.data(),id:d.id}));rf()});
+w(lk?db.collection('sales').where('uid','==',u.uid):db.collection('sales').orderBy('t','desc').limit(3000),s=>{S.sales=s.docs.map(d=>d.data()).sort((a,b)=>a.t-b.t);rf()});
+if(!lk)w(db.collection('users'),s=>{USERS=s.docs.map(d=>({...d.data(),id:d.id}));if(tab=='set')rf()});
+nav();draw()}
+function initFB(){try{firebase.initializeApp(FBC);auth=firebase.auth();db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth.onAuthStateChanged(boot);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){$('#v').innerHTML='<div class="card bad">Firebase is not set up. Paste your Firebase config at the top of index.html.</div>'}}
+initFB();
 </script></body></html>
