@@ -67,29 +67,14 @@ h3{margin:14px 0 6px}
 /* ===================== EDIT THESE TWO BLOCKS ===================== */
 const OWNER_EMAIL='megarox4u@gmail.com';   /* lowercase; must match the rules */
 
-const firebaseConfig=<script type="module">
-  // Import the functions you need from the SDKs you need
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
-
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-  const firebaseConfig = {
-    apiKey: "AIzaSyCd4eWtias_M-Qy9SxFXRpEFyXAehXVFvI",
-    authDomain: "freestyle-management-system.firebaseapp.com",
-    projectId: "freestyle-management-system",
-    storageBucket: "freestyle-management-system.firebasestorage.app",
-    messagingSenderId: "411035133463",
-    appId: "1:411035133463:web:44135b75e1287642491e52",
-    measurementId: "G-474RQFJKZB"
-  };
-
-  // Initialize Firebase
-  const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
-</script>;
+const firebaseConfig={
+  apiKey:            "AIzaSyCd4eWtias_M-Qy9SxFXRpEFyXAehXVFvI",
+  authDomain:        "freestyle-management-system.firebaseapp.com",
+  projectId:         "freestyle-management-system",
+  storageBucket:     "freestyle-management-system.firebasestorage.app",
+  messagingSenderId: "411035133463",
+  appId:             "1:411035133463:web:44135b75e1287642491e52"
+};
 /* ================================================================= */
 const USER_DOMAIN='fs-shop.local';   /* internal email domain for usernames; change if Firebase rejects it */
 firebase.initializeApp(firebaseConfig);
