@@ -542,19 +542,25 @@ async function replaceCloud(d){
   await db.collection('meta').doc('settings').set({name:d.name||'FreeStyle Solutions',shops,sts:Date.now()},{merge:true});
   S.shops=shops;if(d.name)S.name=d.name;norm();draw();
 }
-async function impf(el){try{const d=JSON.parse(await el.files[0].text());if(!d.items)throw 0;if(!confirm('Replace cloud items and settings with this file?'))return;await replaceCloud(d);alert('Done. Data uploaded.')}catch(e){const x=$('#ist');if(x)x.textContent='Invalid file'}el.value=''}
-function imp(b){if(!b.dataset.c){b.dataset.c=1;b.textContent='Tap again to confirm';return}try{const d=JSON.parse($('#bk').value);if(!d.items)throw 0;replaceCloud(d);b.textContent='Import (replaces items)'}catch(e){b.textContent='Invalid backup'}}
-async function migrateLocal(){
-  if(ROLE!=='owner'||ls('fs_migrated'))return;
-  let d;try{d=JSON.parse(localStorage.getItem('fs_pos_v1'))}catch(e){}
-  if(!d||!d.items||!d.items.length)return;
+async function impf(el){
+  const x=$('#ist');
+  if(x)x.textContent='Reading…';
   try{
-    const snap=await db.collection('items').limit(1).get();
-    if(!snap.empty)return;
+    const txt=await el.files[0].text();
+    let d;
+    try{d=JSON.parse(txt)}catch(e){if(x)x.textContent='That file is not valid JSON';return}
+    if(!d||typeof d!=='object'){if(x)x.textContent='File has no data';return}
+    if(!Array.isArray(d.items)){if(x)x.textContent='File has no "items" list (expected { "items": [...] })';return}
+    if(!confirm('Replace cloud items and settings with this file?\n\n'+d.items.length+' items will be uploaded.'))return;
+    if(x)x.textContent='Uploading '+d.items.length+' items…';
     await replaceCloud(d);
-    if(d.pin)await db.collection('meta').doc('private').set({pin:d.pin,sts:d.sts||Date.now()},{merge:true});
-    try{localStorage.setItem('fs_migrated','1')}catch(e){}
-  }catch(e){}
+    if(x)x.textContent='Done. '+d.items.length+' items uploaded.';
+    alert('Done. Data uploaded.');
+  }catch(e){
+    const msg=e&&(e.message||e.code)?(e.message||e.code):String(e);
+    if(x)x.textContent='Upload failed: '+msg;
+    console.error('Import error:',e);
+  }finally{el.value=''}
 }
 
 if ('serviceWorker' in navigator) {
