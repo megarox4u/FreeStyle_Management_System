@@ -37,6 +37,36 @@ h3{margin:14px 0 6px}
 @media print{body>*:not(#md){display:none!important}body::before{display:none}#md.on{position:static;background:none;padding:0;overflow:visible}.mb{background:none;padding:0;max-width:72mm;margin:0}.mb .rw{display:none}pre{border:0;color:#000;background:#fff;font-size:12px}@page{margin:2mm}}
 input.ck{width:16px;height:16px;min-width:0;flex:0 0 16px;margin:0;padding:0;align-self:center;accent-color:var(--ac)}
 .sa{display:flex;align-items:center;gap:8px;margin:0 11px 0 auto}
+/* modern skin */
+body{line-height:1.5;padding-bottom:96px}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--bg);padding:12px 16px 8px;border-bottom:1px solid var(--bd)}
+main,#v{padding-top:10px}#v{padding:8px 14px}
+input,select,textarea{border-radius:12px;padding:12px;margin:6px 0 12px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 25%,transparent)}
+button,a.btn{border-radius:12px;margin:4px 2px;min-height:42px;cursor:pointer;transition:transform .1s,filter .15s,border-color .15s}
+button:hover:enabled,a.btn:hover{border-color:var(--ac)}button:active:enabled{transform:scale(.96)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.r:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.bad:enabled{border-color:color-mix(in srgb,var(--bad) 45%,var(--bd))}
+.card,.k div{border-radius:16px;padding:14px;margin:12px 0}.card>b{display:block;margin-bottom:8px}
+.r{border-radius:14px;padding:14px;margin:10px 0;align-items:center;gap:12px;transition:transform .12s,border-color .15s}
+.r:hover{border-color:var(--ac);transform:translateY(-1px)}.r small{margin-top:4px}
+.rw{gap:12px}#v .rw:has(>button+button){justify-content:flex-start;gap:6px}
+#v .rw:has(>span){padding:12px 2px;border-bottom:1px solid var(--bd);flex-wrap:nowrap}#v .rw:last-child{border-bottom:0}
+#v .rw>span{flex:1;min-width:0;overflow-wrap:anywhere}#v .rw>span small{display:block;color:var(--mut);margin-top:2px}#v .rw>b{white-space:nowrap}
+.k{gap:12px;margin:14px 0}.k div{margin:0}.k b{margin-top:4px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.chips button{margin:0;border-radius:99px}
+details.sec{background:var(--card);border:1px solid var(--bd);border-radius:16px;margin:14px 0;padding:0 14px}
+details.sec>summary{cursor:pointer;font-weight:700;padding:16px 0;list-style:none;display:flex;justify-content:space-between}
+details.sec>summary::after{content:"+";color:var(--ac);font-size:20px;line-height:1}details.sec[open]>summary::after{content:"–"}
+details.sec[open]{padding-bottom:14px}details.sec .card{background:var(--bg)}
+.rank{background:linear-gradient(90deg,color-mix(in srgb,var(--ac) 18%,transparent) var(--w),transparent var(--w));border-radius:8px;padding:10px 8px!important;margin:4px 0}
+nav{gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;margin:0;padding:6px 2px;font-size:12px;border-radius:14px}
+nav button i{font-style:normal;font-size:19px}nav .on{box-shadow:none;background:color-mix(in srgb,var(--ac) 15%,transparent)}
+.mb{border-radius:18px;padding:18px;animation:pop .18s ease-out}@keyframes pop{from{opacity:0;transform:translateY(12px)}}
+#cart .card .rw{margin:6px 0}#cart label{flex:1}.qt button{min-width:42px;margin:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{.mb{animation:none}}
 </style></head><body>
 <header>FreeStyle <span>Solutions</span><div style="float:right"><button onclick="try{sessionStorage.removeItem('fs_lg')}catch(e){}auth.signOut()">Sign out</button></div><small id="sy" class="mut" style="display:block;font-weight:400"></small></header>
 <div style="padding:0 12px"><select id="shs" onchange="setSh(this.value)" style="font-weight:700"></select></div>
@@ -96,9 +126,9 @@ const shop=()=>S.shops.find(x=>x.id==SH)||S.shops[0]||{n:'…',addr:'',tel:'',mo
 const fl=i=>i.price<=0?'no price':(i.cost>i.price?'cost > price':(i.q?'no qty':''));
 function shNav(){if(!S.shops.length)return;const L=S.shops.filter(h=>!lk||BR.includes(h.id));if(L.length&&!L.some(x=>x.id==SH))SH=L[0].id;const e=$('#shs');if(!e)return;e.innerHTML=L.map(h=>`<option value="${h.id}" ${h.id==SH?'selected':''}>${esc(h.n)}</option>`).join('');e.disabled=lk&&L.length<2}
 function setSh(v){SH=v;ipg=hpg=0;selS.clear();try{localStorage.setItem('fs_shop',v)}catch(e){}cart=[];secv='';nav();draw()}
-function nav(){shNav();$('#nav').innerHTML=(lk?[T[0],T[1],['ax','Expenses'],['cu','Cash-up']]:T).map(t=>`<button class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')">${t[1]}${t[0]=='ret'&&RET.some(r=>r.status=='req')?' ('+RET.filter(r=>r.status=='req').length+')':''}</button>`).join('')}
+function nav(){shNav();$('#nav').innerHTML=(lk?[T[0],T[1],['ax','Expenses'],['cu','Cash-up']]:T).map(t=>`<button class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')"><i aria-hidden="true">${IC[t[0]]}</i>${t[1]}${t[0]=='ret'&&RET.some(r=>r.status=='req')?' ('+RET.filter(r=>r.status=='req').length+')':''}</button>`).join('')}
 function go(t){tab=t;nav();if(lk&&!['sell','cu','ret','ax'].includes(t)){$('#v').innerHTML='<div class="card"><b>Owner PIN</b><input id="pn" type="password" inputmode="numeric" autocomplete="off"><button class="pri" onclick="unl()">Unlock</button><div id="pe" class="bad"></div></div>';return}draw()}
-function draw(){$('#v').innerHTML=(pend&&!FH?BN:'')+({sell:vSell,items:vItems,rs:vRs,rep:vRep,set:vSet,more:vMore,cu:vCu,ret:vRet,ax:vAx})[tab]();if(tab=='ret')retList();if(tab=='ax')axList();if(tab=='sell')cartDraw();if(tab=='items')listDraw()}
+function draw(){$('#v').innerHTML=(pend&&!FH?BN:'')+({sell:vSell,items:vItems,rs:vRs,rep:vRep,set:vSet,more:vMore,cu:vCu,ret:vRet,ax:vAx})[tab]();if(tab=='ret')retList();if(tab=='ax')axList();decorate();if(tab=='sell')cartDraw();if(tab=='items')listDraw()}
 function find(q,n){const w=q.toLowerCase().split(/\s+/).filter(Boolean);return IT().filter(i=>{const s=(i.n+' '+i.c).toLowerCase();return w.every(x=>s.includes(x))}).slice(0,n)}
 function row(i,a){const f=fl(i);return `<div class="r" onclick="${a}"><div><b>${esc(i.n)}</b><small>${esc(i.c)}${f?' · <span class="bad">'+f+'</span>':''}</small></div><div class="rt">${i.price>0?m(i.price)+(un(i)=='pc'?'':'/'+un(i)):'—'}<small>${ul(i,i.stock)} in stock</small></div></div>`}
 function closeM(){$('#md').className='';$('#md').innerHTML=''}
@@ -330,5 +360,13 @@ function axRej(b){if(!b.dataset.c){b.dataset.c=1;b.textContent='Tap again';retur
 function repHtml(ids,f,g){const R=okRet(f,g,ids).filter(r=>rLines(r).length),E=EXP.filter(e=>e.from&&e.t>=f&&e.t<g&&ids.includes(e.sh)).sort((a,b)=>b.t-a.t),by={};E.filter(live).forEach(e=>by[e.by]=(by[e.by]||0)+(+e.amt||0));
 return `<h3>Returns (${R.length})</h3>`+(R.map(r=>`<div class="rw"><span>#${esc(r.sale)} · ${rLines(r).map(l=>esc(l.n)+' × '+l.q+(l.restock?'':' (damaged)')).join(', ')}<small>${esc(r.by)} · approved ${esc(r.okBy||'')} · ${day(r.t)} · ${esc(r.reason)}</small></span><b>-${m(rVal(r))}</b></div>`).join('')||'<p class="mut">None in this period</p>')+`<h3>Attendant expenses</h3>`+Object.entries(by).map(x=>`<div class="rw"><span>${esc(x[0])}</span><b>GHS ${m(x[1])}</b></div>`).join('')+(E.map(e=>axRow(e,true)).join('')||'<p class="mut">None in this period</p>')}
 function exRet(ids,f,g){const r=[['Date','Branch','Receipt','Item','Qty','Value','Back to stock','Reason','Requested by','Approved by']];okRet(f,g,ids).forEach(x=>x.lines.forEach(l=>r.push([new Date(x.t).toLocaleDateString('en-GB'),bn(x.sh),x.sale,l.n,l.q,l.amt,l.restock?'Yes':'No',x.reason,x.by,x.okBy])));csv('returns.csv',r)}
+/* presentation only: group headings into collapsible panels, date buttons into chips, bars on best sellers */
+const IC={sell:'🛒',ret:'↩️',items:'📦',rs:'🚚',rep:'📊',more:'☰',set:'⚙️',ax:'💵',cu:'🧮'},shut={};
+function decorate(){const v=$('#v');if(!['rep','set','ret'].includes(tab)&&!(tab=='more'&&mt!='cat'))return;
+let box=null,chips=null;[...v.children].forEach(el=>{
+if(el.tagName=='H3'){const name=el.textContent.replace(/\s*\(\d+\)$/,''),key=tab+name;box=document.createElement('details');box.className='sec';box.open=!shut[key];box.ontoggle=()=>shut[key]=!box.open;const h=document.createElement('summary');h.textContent=el.textContent;box.append(h);el.replaceWith(box);box.dataset.n=name;chips=null}
+else if(box)box.append(el);
+else if(tab=='rep'&&el.tagName=='BUTTON'){if(!chips){chips=document.createElement('div');chips.className='chips';el.before(chips)}chips.append(el)}});
+const top=v.querySelector('details[data-n="Items sold"]');if(top){const R=[...top.querySelectorAll('.rw')],max=Math.max(1,...R.map(r=>+r.lastElementChild.textContent||0));R.forEach(r=>{r.classList.add('rank');r.style.setProperty('--w',Math.max(0,(+r.lastElementChild.textContent||0)/max*100)+'%')})}}
 initFB();
 </script></body></html>
